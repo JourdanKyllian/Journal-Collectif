@@ -46,20 +46,28 @@ DECLARE
     com_epernay_id integer;
     j_chalons_id integer;
     j_epernay_id integer;
+    j_echo_id integer;
 
     -- Utilisateurs Châlons
     user_pres_chalons_id integer;
     user_admin_chalons_id integer;
     user_redac_chalons_id integer;
 
-    -- Utilisateurs Épernay
+    -- Utilisateurs Épernay Actu
     user_pres_epernay_id integer;
     user_admin_epernay_id integer;
     user_redac_epernay_id integer;
 
+    -- Utilisateurs L'Écho d'Épernay (2e journal dans le même secteur)
+    user_pres_echo_id integer;
+    user_admin_echo_id integer;
+    user_redac_echo_id integer;
+
     -- Citoyens / Visiteurs
     user_visiteur_enr_id integer;
     user_citoyen_ver_id integer;
+    user_client_minimal_id integer;
+    user_client_complet_id integer;
 
     -- Catégories Châlons
     cat_ch_actu_id integer;
@@ -67,11 +75,17 @@ DECLARE
     cat_ch_ecolo_id integer;
     cat_ch_vie_id integer;
 
-    -- Catégories Épernay
+    -- Catégories Épernay Actu
     cat_ep_actu_id integer;
     cat_ep_culture_id integer;
     cat_ep_terroir_id integer;
     cat_ep_vie_id integer;
+
+    -- Catégories L'Écho d'Épernay
+    cat_ec_asso_id integer;
+    cat_ec_eco_id integer;
+    cat_ec_jeunesse_id integer;
+    cat_ec_patrimoine_id integer;
 
     -- Variables de manipulation
     art_id integer;
@@ -157,6 +171,27 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM "journal_commune" WHERE journal_id = j_epernay_id AND commune_id = com_epernay_id) THEN
         INSERT INTO "journal_commune" (journal_id, commune_id) VALUES (j_epernay_id, com_epernay_id);
+    END IF;
+
+    -- --- JOURNAL 3 : L'ÉCHO CITOYEN D'ÉPERNAY (MÊME SECTEUR QUE ÉPERNAY ACTU) ---
+    SELECT id INTO j_echo_id FROM "journal" WHERE slug = 'echo-epernay' LIMIT 1;
+    IF j_echo_id IS NULL THEN
+        INSERT INTO "journal" (
+            slug, nom_journal, type_journal, nom_ville, email_contact, tel_contact,
+            description_footer, statut, created_at, updated_at
+        ) VALUES (
+            'echo-epernay', 'L''Écho d''Épernay', 'Média associatif de quartier',
+            'Épernay', 'redaction@echo-epernay.fr', '03 26 51 88 99',
+            'Le média indépendant des associations, commerçants et habitants d''Épernay.',
+            'actif', NOW(), NOW()
+        ) RETURNING id INTO j_echo_id;
+    ELSE
+        UPDATE "journal" SET statut = 'actif' WHERE id = j_echo_id;
+    END IF;
+
+    -- Rattachement à la MÊME commune (Épernay 51230) pour tester le multi-tenant sur un même secteur
+    IF NOT EXISTS (SELECT 1 FROM "journal_commune" WHERE journal_id = j_echo_id AND commune_id = com_epernay_id) THEN
+        INSERT INTO "journal_commune" (journal_id, commune_id) VALUES (j_echo_id, com_epernay_id);
     END IF;
 
     -- ==========================================================================
@@ -248,6 +283,90 @@ BEGIN
     INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
     VALUES (user_redac_epernay_id, j_epernay_id, role_redacteur_id, NOW())
     ON CONFLICT ("user_id", "journal_id") DO UPDATE SET role_id = EXCLUDED.role_id;
+
+    -- --- ÉQUIPE L'ÉCHO D'ÉPERNAY (JOURNAL 3) ---
+    -- A. Président éditorial (Super Admin Écho d'Épernay)
+    SELECT id INTO user_pres_echo_id FROM "users" WHERE email = 'president.echo@journal.fr' LIMIT 1;
+    IF user_pres_echo_id IS NULL THEN
+        INSERT INTO "users" (email, password, role_id, is_phone_verified, is_platform_admin, must_change_password, created_at, updated_at)
+        VALUES ('president.echo@journal.fr', default_pwd_hash, role_super_admin_id, true, false, false, NOW(), NOW())
+        RETURNING id INTO user_pres_echo_id;
+
+        INSERT INTO "profile" (user_id, firstname, lastname, tel, bio, avatar_ref, is_delete, created_at, updated_at)
+        VALUES (user_pres_echo_id, 'Nadia', 'Benali', '+33 6 03 04 05 01', 'Fondatrice et directrice de publication de L''Écho d''Épernay.', 'default_02', false, NOW(), NOW());
+    END IF;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_pres_echo_id, j_echo_id, role_super_admin_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO UPDATE SET role_id = EXCLUDED.role_id;
+
+    -- B. Admin (Modérateur chef Écho d'Épernay)
+    SELECT id INTO user_admin_echo_id FROM "users" WHERE email = 'admin.echo@journal.fr' LIMIT 1;
+    IF user_admin_echo_id IS NULL THEN
+        INSERT INTO "users" (email, password, role_id, is_phone_verified, is_platform_admin, must_change_password, created_at, updated_at)
+        VALUES ('admin.echo@journal.fr', default_pwd_hash, role_admin_id, true, false, false, NOW(), NOW())
+        RETURNING id INTO user_admin_echo_id;
+
+        INSERT INTO "profile" (user_id, firstname, lastname, tel, bio, avatar_ref, is_delete, created_at, updated_at)
+        VALUES (user_admin_echo_id, 'Thomas', 'Rousseau', '+33 6 03 04 05 02', 'Administrateur de la rédaction L''Écho d''Épernay.', 'default_03', false, NOW(), NOW());
+    END IF;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_admin_echo_id, j_echo_id, role_admin_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO UPDATE SET role_id = EXCLUDED.role_id;
+
+    -- C. Rédacteur attitré Écho d'Épernay
+    SELECT id INTO user_redac_echo_id FROM "users" WHERE email = 'redacteur.echo@journal.fr' LIMIT 1;
+    IF user_redac_echo_id IS NULL THEN
+        INSERT INTO "users" (email, password, role_id, is_phone_verified, is_platform_admin, must_change_password, created_at, updated_at)
+        VALUES ('redacteur.echo@journal.fr', default_pwd_hash, role_redacteur_id, true, false, false, NOW(), NOW())
+        RETURNING id INTO user_redac_echo_id;
+
+        INSERT INTO "profile" (user_id, firstname, lastname, tel, bio, avatar_ref, is_delete, created_at, updated_at)
+        VALUES (user_redac_echo_id, 'Léa', 'Fontaine', '+33 6 03 04 05 03', 'Journaliste terrain vie associative et jeunesse à Épernay.', 'default_04', false, NOW(), NOW());
+    END IF;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_redac_echo_id, j_echo_id, role_redacteur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO UPDATE SET role_id = EXCLUDED.role_id;
+
+    -- --- 2 PROFILS CLIENTS SPÉCIFIQUES (MINIMALISTE VS COMPLET VÉRIFIÉ) ---
+    -- Client 1 : Profil NON rempli (aucun champ optionnel saisi, téléphone non validé)
+    SELECT id INTO user_client_minimal_id FROM "users" WHERE email = 'client.minimal@exemple.fr' LIMIT 1;
+    IF user_client_minimal_id IS NULL THEN
+        INSERT INTO "users" (email, password, role_id, is_phone_verified, is_platform_admin, must_change_password, created_at, updated_at)
+        VALUES ('client.minimal@exemple.fr', default_pwd_hash, role_utilisateur_id, false, false, false, NOW(), NOW())
+        RETURNING id INTO user_client_minimal_id;
+
+        INSERT INTO "profile" (user_id, firstname, lastname, tel, bio, avatar_ref, is_delete, created_at, updated_at)
+        VALUES (user_client_minimal_id, NULL, NULL, NULL, NULL, 'default_01', false, NOW(), NOW());
+    END IF;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_client_minimal_id, j_chalons_id, role_utilisateur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO NOTHING;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_client_minimal_id, j_epernay_id, role_utilisateur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO NOTHING;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_client_minimal_id, j_echo_id, role_utilisateur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO NOTHING;
+
+    -- Client 2 : Profil 100% rempli avec validation du numéro de téléphone
+    SELECT id INTO user_client_complet_id FROM "users" WHERE email = 'client.complet@exemple.fr' LIMIT 1;
+    IF user_client_complet_id IS NULL THEN
+        INSERT INTO "users" (email, password, role_id, is_phone_verified, is_platform_admin, must_change_password, created_at, updated_at)
+        VALUES ('client.complet@exemple.fr', default_pwd_hash, role_utilisateur_id, true, false, false, NOW(), NOW())
+        RETURNING id INTO user_client_complet_id;
+
+        INSERT INTO "profile" (user_id, firstname, lastname, tel, bio, avatar_ref, is_delete, created_at, updated_at)
+        VALUES (user_client_complet_id, 'Élodie', 'Marchand', '+33 6 45 78 90 12', 'Lectrice assidue et contributrice régulière sur les éditions de la Marne.', 'default_02', false, NOW(), NOW());
+    END IF;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_client_complet_id, j_chalons_id, role_utilisateur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO NOTHING;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_client_complet_id, j_epernay_id, role_utilisateur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO NOTHING;
+    INSERT INTO "journal_member" (user_id, journal_id, role_id, created_at)
+    VALUES (user_client_complet_id, j_echo_id, role_utilisateur_id, NOW())
+    ON CONFLICT ("user_id", "journal_id") DO NOTHING;
 
     -- --- CITOYENS & VISITEURS TRANSVERSES ---
     -- A. Visiteur enregistré (non vérifié : pas de téléphone certifié)
@@ -362,6 +481,35 @@ BEGIN
         INSERT INTO "categorie" (journal_id, libelle, description, icon, image_bandeau_url, is_delete, created_at, updated_at)
         VALUES (j_epernay_id, 'Vie Sparnacienne', 'Halle Saint-Thibault, commerces et initiatives citoyennes', '🥂', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80', false, NOW(), NOW())
         RETURNING id INTO cat_ep_vie_id;
+    END IF;
+
+    -- --- CATÉGORIES L'ÉCHO D'ÉPERNAY (JOURNAL 3) ---
+    SELECT id INTO cat_ec_asso_id FROM "categorie" WHERE libelle = 'Vie Associative' AND journal_id = j_echo_id LIMIT 1;
+    IF cat_ec_asso_id IS NULL THEN
+        INSERT INTO "categorie" (journal_id, libelle, description, icon, image_bandeau_url, is_delete, created_at, updated_at)
+        VALUES (j_echo_id, 'Vie Associative', 'Clubs, bénévoles et initiatives de quartier à Épernay', '🤝', 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=1200&q=80', false, NOW(), NOW())
+        RETURNING id INTO cat_ec_asso_id;
+    END IF;
+
+    SELECT id INTO cat_ec_eco_id FROM "categorie" WHERE libelle = 'Économie Locale' AND journal_id = j_echo_id LIMIT 1;
+    IF cat_ec_eco_id IS NULL THEN
+        INSERT INTO "categorie" (journal_id, libelle, description, icon, image_bandeau_url, is_delete, created_at, updated_at)
+        VALUES (j_echo_id, 'Économie Locale', 'Artisans, commerçants de proximité et circuits courts', '🛍️', 'https://images.unsplash.com/photo-1556740738-b6a63e27c4df?auto=format&fit=crop&w=1200&q=80', false, NOW(), NOW())
+        RETURNING id INTO cat_ec_eco_id;
+    END IF;
+
+    SELECT id INTO cat_ec_jeunesse_id FROM "categorie" WHERE libelle = 'Jeunesse & Écoles' AND journal_id = j_echo_id LIMIT 1;
+    IF cat_ec_jeunesse_id IS NULL THEN
+        INSERT INTO "categorie" (journal_id, libelle, description, icon, image_bandeau_url, is_delete, created_at, updated_at)
+        VALUES (j_echo_id, 'Jeunesse & Écoles', 'Projets scolaires, campus et sports jeunes', '🎓', 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80', false, NOW(), NOW())
+        RETURNING id INTO cat_ec_jeunesse_id;
+    END IF;
+
+    SELECT id INTO cat_ec_patrimoine_id FROM "categorie" WHERE libelle = 'Quartiers & Histoire' AND journal_id = j_echo_id LIMIT 1;
+    IF cat_ec_patrimoine_id IS NULL THEN
+        INSERT INTO "categorie" (journal_id, libelle, description, icon, image_bandeau_url, is_delete, created_at, updated_at)
+        VALUES (j_echo_id, 'Quartiers & Histoire', 'Mémoire des quartiers Bernon, Vignes Blanches et centre-ville', '🏛️', 'https://images.unsplash.com/photo-1467269204594-9661b134dd2b?auto=format&fit=crop&w=1200&q=80', false, NOW(), NOW())
+        RETURNING id INTO cat_ec_patrimoine_id;
     END IF;
 
     -- ==========================================================================
@@ -534,6 +682,77 @@ BEGIN
         VALUES (user_redac_epernay_id, art_id, 'Rédacteur Attitré', NOW());
     END IF;
 
+    -- --- ARTICLES L'ÉCHO D'ÉPERNAY (JOURNAL 3 - 100% DISTINCTS) ---
+    IF NOT EXISTS (SELECT 1 FROM "article" WHERE titre = 'Forum des associations : plus de 80 clubs mobilisés au Millesium' AND journal_id = j_echo_id) THEN
+        INSERT INTO "article" (
+            journal_id, titre, contenu, image_couverture, statut, published_at, categorie_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id,
+            'Forum des associations : plus de 80 clubs mobilisés au Millesium',
+            '<p>Une édition record pour le tissu associatif sparnacien. Sport, solidarité, musique et entraide numérique ont accueilli plus de 4 000 visiteurs tout au long du week-end.</p><p>Les inscriptions pour les ateliers de la rentrée restent ouvertes en ligne jusqu''à la fin du mois.</p>',
+            'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=1200&q=80',
+            'publie', NOW() - INTERVAL '1 day', cat_ec_asso_id, false, NOW(), NOW()
+        ) RETURNING id INTO art_id;
+        INSERT INTO "auteur_article" (user_id, article_id, role_contribution, created_at)
+        VALUES (user_redac_echo_id, art_id, 'Rédacteur Attitré', NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "article" WHERE titre = 'Commerces de proximité : lancement de la carte fidélité du centre' AND journal_id = j_echo_id) THEN
+        INSERT INTO "article" (
+            journal_id, titre, contenu, image_couverture, statut, published_at, categorie_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id,
+            'Commerces de proximité : lancement de la carte fidélité du centre',
+            '<p>Quarante-cinq boutiques indépendantes de la rue Saint-Martin et de la place Hugues Plomb s''unissent pour lancer une cagnotte solidaire utilisable chez tous les artisans partenaires.</p>',
+            'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80',
+            'publie', NOW() - INTERVAL '3 days', cat_ec_eco_id, false, NOW(), NOW()
+        ) RETURNING id INTO art_id;
+        INSERT INTO "auteur_article" (user_id, article_id, role_contribution, created_at)
+        VALUES (user_pres_echo_id, art_id, 'Président Éditorial', NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "article" WHERE titre = 'Lycée Stéphane Hessel : les élèves lancent leur web-radio citoyenne' AND journal_id = j_echo_id) THEN
+        INSERT INTO "article" (
+            journal_id, titre, contenu, image_couverture, statut, published_at, categorie_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id,
+            'Lycée Stéphane Hessel : les élèves lancent leur web-radio citoyenne',
+            '<p>Encadrés par leurs professeurs et notre rédaction partenaire, quinze lycéens diffusent chaque mercredi des interviews d''acteurs locaux et de jeunes entrepreneurs marnais.</p>',
+            'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?auto=format&fit=crop&w=1200&q=80',
+            'publie', NOW() - INTERVAL '5 days', cat_ec_jeunesse_id, false, NOW(), NOW()
+        ) RETURNING id INTO art_id;
+        INSERT INTO "auteur_article" (user_id, article_id, role_contribution, created_at)
+        VALUES (user_redac_echo_id, art_id, 'Rédacteur Attitré', NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "article" WHERE titre = '[Proposition] Installer des boîtes à livres place Hugues Plomb' AND journal_id = j_echo_id) THEN
+        INSERT INTO "article" (
+            journal_id, titre, contenu, image_couverture, statut, published_at, categorie_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id,
+            '[Proposition] Installer des boîtes à livres place Hugues Plomb',
+            '<p>Bonjour, avec notre association de quartier, nous proposons de fabriquer deux boîtes à livres en bois recyclé pour encourager le partage de romans en centre-ville.</p>',
+            NULL,
+            'en_attente', NULL, cat_ec_asso_id, false, NOW(), NOW()
+        ) RETURNING id INTO art_id;
+        INSERT INTO "auteur_article" (user_id, article_id, role_contribution, created_at)
+        VALUES (user_client_complet_id, art_id, 'Auteur Citoyen', NOW());
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "article" WHERE titre = '[Brouillon] Portrait des artisans du quartier Bernon' AND journal_id = j_echo_id) THEN
+        INSERT INTO "article" (
+            journal_id, titre, contenu, image_couverture, statut, published_at, categorie_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id,
+            '[Brouillon] Portrait des artisans du quartier Bernon',
+            '<p>Série d''entretiens en cours avec les boulangers, luthiers et réparateurs vélo du quartier...</p>',
+            NULL,
+            'brouillon', NULL, cat_ec_patrimoine_id, false, NOW(), NOW()
+        ) RETURNING id INTO art_id;
+        INSERT INTO "auteur_article" (user_id, article_id, role_contribution, created_at)
+        VALUES (user_admin_echo_id, art_id, 'Modérateur Chef', NOW());
+    END IF;
+
     -- ==========================================================================
     -- 5. DÉCLARATION D'OBJETS PERDUS & TROUVÉS
     -- ==========================================================================
@@ -563,7 +782,7 @@ BEGIN
         );
     END IF;
 
-    -- --- OBJETS ÉPERNAY ---
+    -- --- OBJETS ÉPERNAY ACTU ---
     IF NOT EXISTS (SELECT 1 FROM "declaration_objet" WHERE name_object = 'Appareil photo numérique reflex' AND journal_id = j_epernay_id) THEN
         INSERT INTO "declaration_objet" (
             journal_id, type_declaration, name_object, description, lieu_presume, image_url, user_id, is_delete, created_at, updated_at
@@ -585,6 +804,31 @@ BEGIN
             'Place Charles de Gaulle',
             'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=800&q=80',
             user_citoyen_ver_id, false, NOW() - INTERVAL '3 hours', NOW()
+        );
+    END IF;
+
+    -- --- OBJETS L'ÉCHO D'ÉPERNAY (JOURNAL 3) ---
+    IF NOT EXISTS (SELECT 1 FROM "declaration_objet" WHERE name_object = 'Vélo pliant électrique noir' AND journal_id = j_echo_id) THEN
+        INSERT INTO "declaration_objet" (
+            journal_id, type_declaration, name_object, description, lieu_presume, image_url, user_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id, 'perdu', 'Vélo pliant électrique noir',
+            'Cadre noir mat avec autocollant de l''association vélo sur la tige de selle.',
+            'Devant la Maison des Associations, rue du Docteur Verron',
+            'https://images.unsplash.com/photo-1571068316344-75bc76f77890?auto=format&fit=crop&w=800&q=80',
+            user_client_complet_id, false, NOW() - INTERVAL '12 hours', NOW()
+        );
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "declaration_objet" WHERE name_object = 'Étui à lunettes en cuir bleu' AND journal_id = j_echo_id) THEN
+        INSERT INTO "declaration_objet" (
+            journal_id, type_declaration, name_object, description, lieu_presume, image_url, user_id, is_delete, created_at, updated_at
+        ) VALUES (
+            j_echo_id, 'trouve', 'Étui à lunettes en cuir bleu',
+            'Contient des lunettes de vue à monture écaille. Déposé à la Librairie L''Apostrophe.',
+            'Rue Saint-Martin, Épernay',
+            'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?auto=format&fit=crop&w=800&q=80',
+            user_client_complet_id, false, NOW() - INTERVAL '2 hours', NOW()
         );
     END IF;
 
@@ -674,6 +918,27 @@ BEGIN
         );
     END IF;
 
+    -- --- PARKINGS L'ÉCHO D'ÉPERNAY (JOURNAL 3) ---
+    IF NOT EXISTS (SELECT 1 FROM "parking" WHERE name = 'Parking du Jard & Bernon' AND journal_id = j_echo_id) THEN
+        INSERT INTO "parking" (
+            journal_id, name, type, total, available, has_sensors, affluence_mediane,
+            ev_spots, free_grace_period, distance, address, status_note, is_active, created_at, updated_at
+        ) VALUES (
+            j_echo_id, 'Parking du Jard & Bernon', 'Surface', 140, 88, true, 'calme',
+            4, '1h gratuite', '200 m', 'Esplanade du Jard', 'Capteurs connectés • Accès direct marché et associations', true, NOW(), NOW()
+        );
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "parking" WHERE name = 'Parking Relais Vignes Blanches' AND journal_id = j_echo_id) THEN
+        INSERT INTO "parking" (
+            journal_id, name, type, total, available, has_sensors, affluence_mediane,
+            ev_spots, free_grace_period, distance, address, status_note, is_active, created_at, updated_at
+        ) VALUES (
+            j_echo_id, 'Parking Relais Vignes Blanches', 'Enclos', 110, 0, false, 'moderee',
+            2, 'Gratuit', '900 m', 'Avenue Beethoven', 'Non équipé • Navette bus ligne 2 toutes les 15 min', true, NOW(), NOW()
+        );
+    END IF;
+
     -- ==========================================================================
     -- 7. BONS PLANS & JEUX CONCOURS
     -- ==========================================================================
@@ -752,6 +1017,42 @@ BEGIN
         END IF;
     END IF;
 
+    -- --- BONS PLANS L'ÉCHO D'ÉPERNAY (JOURNAL 3) ---
+    IF NOT EXISTS (SELECT 1 FROM "bon_plan" WHERE titre = '-20% à la Librairie L''Apostrophe' AND journal_id = j_echo_id) THEN
+        INSERT INTO "bon_plan" (
+            journal_id, titre, description, categorie, partenaire, valeur, code_promo,
+            lien_url, image, date_debut, date_fin, est_exclusif, statut, conditions, created_at, updated_at
+        ) VALUES (
+            j_echo_id, '-20% à la Librairie L''Apostrophe',
+            'Remise sur les ouvrages régionaux et papeterie créative pour les lecteurs de L''Écho d''Épernay.',
+            'code_promo', 'Librairie L''Apostrophe', '-20%', 'LIRE20', 'https://apostrophe-epernay.fr',
+            'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1000&q=80',
+            NOW() - INTERVAL '2 days', NOW() + INTERVAL '40 days', true, 'actif',
+            'Valable en boutique sur présentation du code.', NOW(), NOW()
+        );
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM "bon_plan" WHERE titre = 'Jeu Concours : 2 Pass Festival Vigne & Jazz' AND journal_id = j_echo_id) THEN
+        INSERT INTO "bon_plan" (
+            journal_id, titre, description, categorie, partenaire, valeur, code_promo,
+            lien_url, image, date_debut, date_fin, est_exclusif, statut, conditions, created_at, updated_at
+        ) VALUES (
+            j_echo_id, 'Jeu Concours : 2 Pass Festival Vigne & Jazz',
+            'Gagnez deux pass week-end complets pour les concerts en plein air au Parc de l''Horticulture.',
+            'concours', 'Association Vigne & Jazz', 'Jeu Concours', NULL, 'https://vignejazz-epernay.fr',
+            'https://images.unsplash.com/photo-1511192336575-5a79af67a629?auto=format&fit=crop&w=1000&q=80',
+            NOW() - INTERVAL '1 day', NOW() + INTERVAL '25 days', true, 'actif',
+            'Tirage au sort réservé aux abonnés L''Écho d''Épernay.', NOW(), NOW()
+        ) RETURNING id INTO deal_concours_id;
+
+        IF deal_concours_id IS NOT NULL THEN
+            INSERT INTO "participation_concours" (bon_plan_id, nom, email, telephone, est_gagnant, created_at, updated_at)
+            VALUES
+                (deal_concours_id, 'Élodie Marchand', 'client.complet@exemple.fr', '0645789012', false, NOW(), NOW()),
+                (deal_concours_id, 'Julien Lefèvre', 'julien.lefevre@test.fr', '0622334455', false, NOW(), NOW());
+        END IF;
+    END IF;
+
     -- ==========================================================================
     -- 8. ALERTES D'INFORMATION MUNICIPALE
     -- ==========================================================================
@@ -766,7 +1067,7 @@ BEGIN
         );
     END IF;
 
-    -- Alerte Épernay
+    -- Alerte Épernay Actu
     IF NOT EXISTS (SELECT 1 FROM "alerts" WHERE title = 'Habits de Lumière : piétonnisation de l''Avenue' AND journal_id = j_epernay_id) THEN
         INSERT INTO "alerts" (journal_id, type, title, message, "startDate", "endDate", created_at, updated_at)
         VALUES (
@@ -776,27 +1077,33 @@ BEGIN
         );
     END IF;
 
+    -- Alerte L'Écho d'Épernay (Journal 3)
+    IF NOT EXISTS (SELECT 1 FROM "alerts" WHERE title = 'Collecte de sang à la Maison des Associations' AND journal_id = j_echo_id) THEN
+        INSERT INTO "alerts" (journal_id, type, title, message, "startDate", "endDate", created_at, updated_at)
+        VALUES (
+            j_echo_id, 'info', 'Collecte de sang à la Maison des Associations',
+            'L''Établissement Français du Sang vous accueille ce jeudi de 14h à 19h rue du Docteur Verron.',
+            CURRENT_DATE, CURRENT_DATE + INTERVAL '5 days', NOW(), NOW()
+        );
+    END IF;
+
     -- ==========================================================================
     -- RÉSUMÉ D'EXÉCUTION
     -- ==========================================================================
     RAISE NOTICE '==============================================================================';
-    RAISE NOTICE '✅ JEU COMPLET DE FIXTURES MULTI-TENANT INJECTÉ AVEC SUCCÈS !';
+    RAISE NOTICE '✅ JEU COMPLET DE FIXTURES MULTI-TENANT (3 JOURNAUX / 2 SECTEURS) INJECTÉ !';
     RAISE NOTICE '------------------------------------------------------------------------------';
-    RAISE NOTICE '1. COMMUNE 1 : Châlons-en-Champagne (ID Journal : %, Commune : %)', j_chalons_id, com_chalons_id;
-    RAISE NOTICE '   - Président éditorial : president.chalons@journal.fr (Password123!)';
-    RAISE NOTICE '   - Admin (Modérateur)  : admin.chalons@journal.fr     (Password123!)';
-    RAISE NOTICE '   - Rédacteur attitré   : redacteur.chalons@journal.fr (Password123!)';
-    RAISE NOTICE '   - Contenus : 4 articles publiés, 1 attente, 1 brouillon, 4 parkings, 2 bons plans';
+    RAISE NOTICE '1. SECTEUR CHÂLONS-EN-CHAMPAGNE — Collectif Chalonnais (Journal ID : %)', j_chalons_id;
+    RAISE NOTICE '   - Super Admin : president.chalons@journal.fr | Admin : admin.chalons@journal.fr | Rédacteur : redacteur.chalons@journal.fr';
     RAISE NOTICE '------------------------------------------------------------------------------';
-    RAISE NOTICE '2. COMMUNE 2 : Épernay (ID Journal : %, Commune : %)', j_epernay_id, com_epernay_id;
-    RAISE NOTICE '   - Président éditorial : president.epernay@journal.fr (Password123!)';
-    RAISE NOTICE '   - Admin (Modérateur)  : admin.epernay@journal.fr     (Password123!)';
-    RAISE NOTICE '   - Rédacteur attitré   : redacteur.epernay@journal.fr (Password123!)';
-    RAISE NOTICE '   - Contenus : 3 articles publiés, 1 attente, 1 brouillon, 4 parkings, 2 bons plans';
+    RAISE NOTICE '2. SECTEUR ÉPERNAY (Journal A) — Épernay Actu (Journal ID : %, Commune : %)', j_epernay_id, com_epernay_id;
+    RAISE NOTICE '   - Super Admin : president.epernay@journal.fr | Admin : admin.epernay@journal.fr | Rédacteur : redacteur.epernay@journal.fr';
     RAISE NOTICE '------------------------------------------------------------------------------';
-    RAISE NOTICE '3. CITOYENS / VISITEURS :';
-    RAISE NOTICE '   - Mode invité (sans compte) : consultation publique sans authentification';
-    RAISE NOTICE '   - Visiteur enregistré       : visiteur.enregistre@exemple.fr (Password123!)';
-    RAISE NOTICE '   - Visiteur vérifié          : citoyen.verifie@exemple.fr     (Password123!)';
+    RAISE NOTICE '3. SECTEUR ÉPERNAY (Journal B, même commune) — L''Écho d''Épernay (Journal ID : %, Commune : %)', j_echo_id, com_epernay_id;
+    RAISE NOTICE '   - Super Admin : president.echo@journal.fr    | Admin : admin.echo@journal.fr    | Rédacteur : redacteur.echo@journal.fr';
+    RAISE NOTICE '------------------------------------------------------------------------------';
+    RAISE NOTICE '4. CLIENTS / CITOYENS (Mot de passe commun : Password123!) :';
+    RAISE NOTICE '   - Profil vide (champs optionnels NULL, tel non vérifié) : client.minimal@exemple.fr';
+    RAISE NOTICE '   - Profil complet (tous champs remplis + tel vérifié)   : client.complet@exemple.fr';
     RAISE NOTICE '==============================================================================';
 END $$;

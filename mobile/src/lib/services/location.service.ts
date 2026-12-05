@@ -1,5 +1,4 @@
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 
 const STORAGE_KEY_LOCATION_PREF = 'user_location_permission_pref';
 
@@ -140,9 +139,10 @@ export const LocationService = {
   },
 
   /**
-   * Demande la permission système selon le mode souhaité (foreground ou background/always)
+   * Demande la permission système de localisation en premier plan uniquement (WhenInUse).
+   * Conforme aux exigences App Store / Play Store (aucun suivi en arrière-plan).
    */
-  async requestPermission(mode: 'foreground' | 'always'): Promise<boolean> {
+  async requestPermission(_mode: 'foreground' | 'always' = 'foreground'): Promise<boolean> {
     const Loc = getLocation();
     if (!Loc) {
       console.warn('[LocationService] Impossible de demander la permission : module natif absent du binaire.');
@@ -150,27 +150,9 @@ export const LocationService = {
     }
 
     try {
-      if (mode === 'foreground') {
-        const fg = await Loc.requestForegroundPermissionsAsync();
-        await this.savePermissionPreference(fg.granted ? 'foreground' : 'denied');
-        return fg.granted;
-      } else {
-        const fg = await Loc.requestForegroundPermissionsAsync();
-        if (!fg.granted) {
-          await this.savePermissionPreference('denied');
-          return false;
-        }
-
-        if (Platform.OS !== 'web') {
-          const bg = await Loc.requestBackgroundPermissionsAsync();
-          const granted = bg.granted;
-          await this.savePermissionPreference(granted ? 'always' : 'foreground');
-          return granted;
-        }
-
-        await this.savePermissionPreference('foreground');
-        return true;
-      }
+      const fg = await Loc.requestForegroundPermissionsAsync();
+      await this.savePermissionPreference(fg.granted ? 'foreground' : 'denied');
+      return fg.granted;
     } catch (e) {
       console.warn('Erreur lors de la demande de géolocalisation:', e);
       return false;
