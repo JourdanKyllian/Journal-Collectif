@@ -17,12 +17,13 @@ Pour garantir une progression sans régressions, l'IA a été guidée par un ens
 
 ---
 
-## 2. Outils & Protocoles Utilisés (MCP & Skills)
+## 2. Outils de l'Agent, Skills & Protocoles
 
-### A. Les Outils MCP (Model Context Protocol) & Système
-- **MCP Filesystem** (`read_file`, `write_file`, `edit_file`) : Lecture chirurgicale et application de diffs ciblés sans altérer les structures existantes.
-- **MCP Terminal Sandbox** (`run_command`) : Exécution sécurisée des commandes de build, linters, analyseurs statiques et lanceurs de tests dans un bac à sable contrôlé.
-- **MCP Tâches Asynchrones & Gestion de Process** (`manage_task`) : Pilotage des opérations longues (installation de dépendances npm, builds de pré-compilation).
+### A. Outils Natifs de l'Agent (sans serveur MCP externe)
+- **Système de fichiers** (`read_file`, `write_file`, `edit_file`) : Lecture chirurgicale et application de diffs ciblés sans altérer les structures existantes.
+- **Terminal Sandboxé** (`run_command`, `manage_task`) : Exécution sécurisée des commandes de build, linters, analyseurs statiques et lanceurs de tests dans un bac à sable contrôlé.
+- **Documentation officielle** (`search_web`) : Consultation systématique de la documentation officielle (`docs.expo.dev`) avant d'utiliser une API Expo ou React Native.
+- **Note sur MCP :** Aucun serveur MCP externe (Supabase, Figma, etc.) n'a été configuré sur ce dépôt ; les outils natifs de l'agent couplés aux fichiers `AGENTS.md` suffisaient au pilotage complet du projet.
 
 ### B. Les Skills & Connaissances Spécialisées
 - **Skill Diagnostic Natif (iOS/Android)** : Résolution du conflit de version CocoaPods pour `expo-location` via `pod install` dans `mobile/ios`, et diagnostic de l'erreur réseau Android (`NoRouteToHostException`) lors du lancement sur périphérique physique.
