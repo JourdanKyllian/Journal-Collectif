@@ -6,7 +6,9 @@ import {
   FlatList,
   Platform,
   RefreshControl,
+  Alert,
 } from 'react-native';
+import { router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Newspaper, BookmarkCheck } from 'lucide-react-native';
@@ -14,6 +16,7 @@ import { Newspaper, BookmarkCheck } from 'lucide-react-native';
 import { COLORS, FONTS } from '@/theme/tokens';
 import { MobileArticle, MobileAlert, MOCK_ARTICLES, MOCK_CATEGORIES, MOCK_ALERTS } from '@/lib/mock-data';
 import { useCity } from '@/context/CityContext';
+import { useAuth } from '@/context/AuthContext';
 import { FeedService } from '@/lib/services/feed.service';
 import { OfflineService } from '@/lib/services/offline.service';
 
@@ -36,10 +39,11 @@ const FAVORITES_PILL: PillCategory = {
 
 export default function FeedScreen() {
   const { currentCity } = useCity();
+  const { user, isLoggedIn } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
 
   const [articles, setArticles] = useState<MobileArticle[]>(MOCK_ARTICLES);
-  const [categories, setCategories] = useState<PillCategory[]>([FAVORITES_PILL, ...MOCK_CATEGORIES]);
+  const [categories, setCategories] = useState<PillCategory[]>(MOCK_CATEGORIES);
   const [alerts, setAlerts] = useState<MobileAlert[]>(MOCK_ALERTS);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
 
@@ -56,10 +60,24 @@ export default function FeedScreen() {
   const [isError, setIsError] = useState<boolean>(false);
   const [isRetrying, setIsRetrying] = useState<boolean>(false);
 
-  // Initialisation des favoris hors-ligne
+  // Initialisation des favoris hors-ligne (réservé aux utilisateurs connectés)
   useEffect(() => {
-    OfflineService.getFavoriteIds().then(setFavoriteIds);
-  }, []);
+    if (!isLoggedIn || !user?.id) return;
+    let isMounted = true;
+    OfflineService.getFavoriteIds(user.id).then((ids) => {
+      if (isMounted) setFavoriteIds(ids);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [isLoggedIn, user?.id]);
+
+  const activeFavoriteIds = React.useMemo(
+    () => (isLoggedIn && user?.id ? favoriteIds : []),
+    [isLoggedIn, user?.id, favoriteIds],
+  );
+  const effectiveCategory =
+    !isLoggedIn && selectedCategory === 'Favoris' ? 'Tous' : selectedCategory;
 
   // Chargement des catégories & alertes
   useEffect(() => {
@@ -69,16 +87,15 @@ export default function FeedScreen() {
           FeedService.getCategories(),
           FeedService.getAlerts(),
         ]);
-        // Intègre la catégorie virtuelle 'Favoris' en début
-        setCategories([FAVORITES_PILL, ...cats]);
+        // Intègre la catégorie virtuelle 'Favoris' uniquement si l'utilisateur est connecté
+        setCategories(isLoggedIn ? [FAVORITES_PILL, ...cats] : cats);
         setAlerts(alertsData);
       } catch {
-        // Garde la liste de repli avec Favoris
-        setCategories([FAVORITES_PILL, ...MOCK_CATEGORIES]);
+        setCategories(isLoggedIn ? [FAVORITES_PILL, ...MOCK_CATEGORIES] : MOCK_CATEGORIES);
       }
     }
     loadMeta();
-  }, [currentCity.slug]);
+  }, [currentCity.slug, isLoggedIn]);
 
   // Chargement des articles au montage et lors du changement de commune/catégorie
   useEffect(() => {
@@ -213,19 +230,30 @@ export default function FeedScreen() {
   }, [categories, currentCity.slug, selectedCategory]);
 
   const handleToggleFavorite = useCallback(async (id: number) => {
-    const isNowFav = await OfflineService.toggleFavorite(id);
+    if (!isLoggedIn || !user?.id) {
+      Alert.alert(
+        'Connexion requise',
+        'Connectez-vous à votre espace citoyen pour enregistrer des articles dans vos favoris.',
+        [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Se connecter', onPress: () => router.push('/modals/login') },
+        ],
+      );
+      return;
+    }
+    const isNowFav = await OfflineService.toggleFavorite(id, user.id);
     setFavoriteIds((prev) =>
       isNowFav ? [...prev, id] : prev.filter((favId) => favId !== id),
     );
-  }, []);
+  }, [isLoggedIn, user]);
 
   // Filtrage effectif pour la vue
   const displayedArticles = React.useMemo(() => {
-    if (selectedCategory === 'Favoris') {
-      return articles.filter((a) => favoriteIds.includes(a.id));
+    if (effectiveCategory === 'Favoris') {
+      return articles.filter((a) => activeFavoriteIds.includes(a.id));
     }
     return articles;
-  }, [articles, selectedCategory, favoriteIds]);
+  }, [articles, effectiveCategory, activeFavoriteIds]);
 
   // Premier article = Hero (si pas en filtre favoris vide)
   const heroArticle = displayedArticles[0] ?? null;
@@ -243,7 +271,7 @@ export default function FeedScreen() {
         <Animated.View entering={FadeIn.duration(350)}>
           <HeroCard
             article={heroArticle}
-            isFavorite={favoriteIds.includes(heroArticle.id)}
+            isFavorite={activeFavoriteIds.includes(heroArticle.id)}
             onToggleFavorite={handleToggleFavorite}
           />
         </Animated.View>
@@ -253,10 +281,10 @@ export default function FeedScreen() {
       <View style={styles.sectionHeader}>
         <View style={styles.sectionHeaderLeft}>
           <Text style={styles.sectionTitle}>
-            {selectedCategory === 'Favoris' ? 'Vos favoris enregistrés' : 'Actualités'}
+            {effectiveCategory === 'Favoris' ? 'Vos favoris enregistrés' : 'Actualités'}
           </Text>
           <Text style={styles.sectionCaption}>
-            {selectedCategory === 'Favoris'
+            {effectiveCategory === 'Favoris'
               ? 'Disponibles hors-ligne sur votre appareil'
               : `Édition locale : ${currentCity.shortName}`}
           </Text>
@@ -278,15 +306,15 @@ export default function FeedScreen() {
       <ArticleListItem
         item={item}
         index={index}
-        isFavorite={favoriteIds.includes(item.id)}
+        isFavorite={activeFavoriteIds.includes(item.id)}
         onToggleFavorite={handleToggleFavorite}
       />
     ),
-    [favoriteIds, handleToggleFavorite],
+    [activeFavoriteIds, handleToggleFavorite],
   );
 
   const renderEmpty = () => {
-    if (selectedCategory === 'Favoris') {
+    if (effectiveCategory === 'Favoris') {
       return (
         <EmptyState
           icon={BookmarkCheck}
@@ -319,7 +347,7 @@ export default function FeedScreen() {
       {/* Filtre catégories sticky avec pilule 'Favoris' */}
       <CategoryPillsBar
         categories={categories}
-        selectedLabel={selectedCategory}
+        selectedLabel={effectiveCategory}
         onSelect={handleCategorySelect}
       />
 

@@ -9,6 +9,7 @@ import {
   RefreshControl,
   Alert,
 } from 'react-native';
+import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
 import Toast from 'react-native-toast-message';
@@ -17,6 +18,7 @@ import { Sparkles, Tag } from 'lucide-react-native';
 import { COLORS, FONTS } from '@/theme/tokens';
 import ScreenContainer from '@/components/layout/ScreenContainer';
 import { useCity } from '@/context/CityContext';
+import { useAuth } from '@/context/AuthContext';
 import {
   DealsService,
   BonPlan,
@@ -51,6 +53,7 @@ const CATEGORY_MAP: Record<DealCategory | 'all', { label: string; icon: string }
 
 export default function DealsScreen() {
   const { currentCity } = useCity();
+  const { isLoggedIn } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<'all' | DealCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -112,6 +115,18 @@ export default function DealsScreen() {
   const handleParticipate = (deal: BonPlan) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+
+    if (!isLoggedIn) {
+      Alert.alert(
+        'Connexion requise',
+        'Connectez-vous à votre espace citoyen pour participer aux jeux-concours.',
+        [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Se connecter', onPress: () => router.push('/modals/login') },
+        ],
+      );
+      return;
     }
 
     if (participatedIds.includes(deal.id)) {

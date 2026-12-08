@@ -2,28 +2,35 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { MobileArticle } from '@/lib/mock-data';
 
-const FAVORITES_KEY = 'jc_favorite_article_ids';
+const FAVORITES_KEY_PREFIX = 'jc_favorite_article_ids';
 const CACHE_PREFIX = 'jc_offline_articles_';
 
-// Cache mémoire rapide
-let memoryFavorites: number[] | null = null;
+// Cache mémoire rapide scopé par utilisateur
+const memoryFavoritesByUser: Record<string, number[]> = {};
 const memoryArticlesCache: Record<string, MobileArticle[]> = {};
+
+function getFavoritesKey(userId?: number | string): string {
+  return userId !== undefined && userId !== null
+    ? `${FAVORITES_KEY_PREFIX}_${userId}`
+    : FAVORITES_KEY_PREFIX;
+}
 
 export const OfflineService = {
   /**
-   * Récupère la liste des IDs d'articles favoris sauvegardés hors-ligne
+   * Récupère la liste des IDs d'articles favoris sauvegardés hors-ligne pour un utilisateur
    */
-  async getFavoriteIds(): Promise<number[]> {
-    if (memoryFavorites !== null) return memoryFavorites;
+  async getFavoriteIds(userId?: number | string): Promise<number[]> {
+    const key = getFavoritesKey(userId);
+    if (memoryFavoritesByUser[key] !== undefined) return memoryFavoritesByUser[key];
     try {
       if (Platform.OS === 'web') return [];
-      const raw = await SecureStore.getItemAsync(FAVORITES_KEY);
+      const raw = await SecureStore.getItemAsync(key);
       if (!raw) {
-        memoryFavorites = [];
+        memoryFavoritesByUser[key] = [];
         return [];
       }
-      memoryFavorites = JSON.parse(raw) as number[];
-      return memoryFavorites;
+      memoryFavoritesByUser[key] = JSON.parse(raw) as number[];
+      return memoryFavoritesByUser[key];
     } catch {
       return [];
     }
@@ -32,23 +39,24 @@ export const OfflineService = {
   /**
    * Vérifie si un article est mis en favori hors-ligne
    */
-  async isFavorite(articleId: number): Promise<boolean> {
-    const favs = await this.getFavoriteIds();
+  async isFavorite(articleId: number, userId?: number | string): Promise<boolean> {
+    const favs = await this.getFavoriteIds(userId);
     return favs.includes(articleId);
   },
 
   /**
    * Ajoute ou retire un article des favoris hors-ligne
    */
-  async toggleFavorite(articleId: number): Promise<boolean> {
-    const favs = await this.getFavoriteIds();
+  async toggleFavorite(articleId: number, userId?: number | string): Promise<boolean> {
+    const key = getFavoritesKey(userId);
+    const favs = await this.getFavoriteIds(userId);
     const isFav = favs.includes(articleId);
     const updated = isFav ? favs.filter((id) => id !== articleId) : [...favs, articleId];
-    memoryFavorites = updated;
+    memoryFavoritesByUser[key] = updated;
 
     if (Platform.OS !== 'web') {
       try {
-        await SecureStore.setItemAsync(FAVORITES_KEY, JSON.stringify(updated));
+        await SecureStore.setItemAsync(key, JSON.stringify(updated));
       } catch {
         // En cas d'erreur de stockage, le cache mémoire conserve l'état
       }

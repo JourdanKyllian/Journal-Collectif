@@ -15,9 +15,11 @@ import * as Haptics from 'expo-haptics';
 import { COLORS, FONTS } from '@/theme/tokens';
 import { MOCK_LOST_OBJECTS, MobileLostObject } from '@/lib/mock-data';
 import { useCity } from '@/context/CityContext';
+import { useAuth } from '@/context/AuthContext';
 
 export default function LostObjectsView() {
   const { currentCity } = useCity();
+  const { isLoggedIn } = useAuth();
   const [filter, setFilter] = useState<'all' | 'perdu' | 'trouve'>('all');
 
   const filteredData =
@@ -45,6 +47,17 @@ export default function LostObjectsView() {
   const handleDeclare = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    if (!isLoggedIn) {
+      Alert.alert(
+        'Connexion requise',
+        'Connectez-vous à votre espace citoyen pour déclarer un objet perdu ou trouvé.',
+        [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Se connecter', onPress: () => router.push('/modals/login') },
+        ],
+      );
+      return;
     }
     router.push('/modals/declare-lost');
   };
