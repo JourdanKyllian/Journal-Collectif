@@ -110,6 +110,7 @@ export default function FeedScreen() {
         const result = await FeedService.getPublishedArticles({
           categorieId: catId,
           limit: 20,
+          throwOnError: true,
         });
 
         if (!isMounted) return;
@@ -176,6 +177,7 @@ export default function FeedScreen() {
       const result = await FeedService.getPublishedArticles({
         categorieId: catId,
         limit: 20,
+        throwOnError: true,
       });
 
       let list = result.articles;
@@ -187,7 +189,15 @@ export default function FeedScreen() {
       setIsError(false);
       await OfflineService.saveCachedArticles(currentCity.slug, result.articles);
     } catch {
-      // Garde l'état actuel si échec pendant le refresh
+      const cached = await OfflineService.getCachedArticles(currentCity.slug);
+      if (cached && cached.length > 0) {
+        let list = cached;
+        if (selectedCategory !== 'Tous' && selectedCategory !== 'Favoris') {
+          list = list.filter((a) => a.categorie.libelle === selectedCategory);
+        }
+        setArticles(list);
+      }
+      setIsOffline(true);
     } finally {
       setIsRefreshing(false);
     }

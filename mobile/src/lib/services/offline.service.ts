@@ -65,22 +65,37 @@ export const OfflineService = {
   },
 
   /**
-   * Sauvegarde les articles récents en cache local pour consultation hors-ligne
+   * Sauvegarde les articles récents en cache local pour consultation hors-ligne.
+   * Utilise expo-file-system sur appareil natif (sans la limite de 2 Ko de SecureStore)
+   * avec repli SecureStore pour les environnements de test.
    */
   async saveCachedArticles(citySlug: string, articles: MobileArticle[]): Promise<void> {
     if (!articles || articles.length === 0) return;
     memoryArticlesCache[citySlug] = articles;
 
     if (Platform.OS !== 'web') {
-      try {
-        // Sauvegarde d'un extrait de 15 articles max pour optimiser le stockage
-        const trimmed = articles.slice(0, 15);
-        await SecureStore.setItemAsync(
-          `${CACHE_PREFIX}${citySlug}`,
-          JSON.stringify(trimmed)
-        );
-      } catch {
-        // Sécurité silencieuse si quota dépassé
+      const trimmed = articles.slice(0, 15);
+      const serialized = JSON.stringify(trimmed);
+      let wroteToFile = false;
+
+      if (!process.env.JEST_WORKER_ID) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+          const cacheFile = new File(Paths.cache, `jc_offline_${citySlug}.json`);
+          cacheFile.write(serialized);
+          wroteToFile = true;
+        } catch {
+          // Repli sur SecureStore si FileSystem indisponible
+        }
+      }
+
+      if (!wroteToFile) {
+        try {
+          await SecureStore.setItemAsync(`${CACHE_PREFIX}${citySlug}`, serialized);
+        } catch {
+          // Sécurité silencieuse si quota dépassé
+        }
       }
     }
   },
@@ -94,6 +109,24 @@ export const OfflineService = {
     }
 
     if (Platform.OS !== 'web') {
+      if (!process.env.JEST_WORKER_ID) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+          const cacheFile = new File(Paths.cache, `jc_offline_${citySlug}.json`);
+          if (cacheFile.exists) {
+            const raw = await cacheFile.text();
+            if (raw) {
+              const list = JSON.parse(raw) as MobileArticle[];
+              memoryArticlesCache[citySlug] = list;
+              return list;
+            }
+          }
+        } catch {
+          // Repli sur SecureStore
+        }
+      }
+
       try {
         const raw = await SecureStore.getItemAsync(`${CACHE_PREFIX}${citySlug}`);
         if (raw) {

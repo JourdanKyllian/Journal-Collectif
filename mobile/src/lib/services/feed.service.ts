@@ -114,6 +114,7 @@ export const FeedService = {
     categorieId?: number;
     limit?: number;
     page?: number;
+    throwOnError?: boolean;
   }): Promise<{ articles: MobileArticle[]; total: number }> {
     try {
       const params = new URLSearchParams();
@@ -135,7 +136,10 @@ export const FeedService = {
         };
       }
       return { articles: MOCK_ARTICLES, total: MOCK_ARTICLES.length };
-    } catch {
+    } catch (err) {
+      if (options?.throwOnError) {
+        throw err;
+      }
       // Fallback gracieux sur le mock si API hors ligne ou cold-start Render
       return { articles: MOCK_ARTICLES, total: MOCK_ARTICLES.length };
     }
