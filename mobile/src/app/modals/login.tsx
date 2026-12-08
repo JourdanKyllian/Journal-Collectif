@@ -10,7 +10,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { router } from 'expo-router';
-import { X, Shield, UserCheck, Mail, Lock, LogIn, Sparkles } from 'lucide-react-native';
+import { X, Shield, UserCheck, UserX, Eye, Mail, Lock, LogIn, Sparkles } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -19,11 +19,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useCity } from '@/context/CityContext';
 
 export default function LoginModalScreen() {
-  const { login } = useAuth();
-  const { currentCity, refreshTenant } = useCity();
+  const { login, logout, isLoggedIn } = useAuth();
+  const { currentCity, selectCity, refreshTenant } = useCity();
 
-  const [email, setEmail] = useState('visiteur.complet@exemple.fr');
-  const [password, setPassword] = useState('user123');
+  const [email, setEmail] = useState('client.complet@exemple.fr');
+  const [password, setPassword] = useState('Password123!');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleLogin = async () => {
@@ -47,12 +47,25 @@ export default function LoginModalScreen() {
     }
   };
 
-  const setDemoAccount = (demoEmail: string, demoPass: string) => {
+  const setDemoAccount = async (demoEmail: string, demoPass: string, targetCitySlug?: string) => {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync();
     }
+    if (targetCitySlug && targetCitySlug !== currentCity.slug) {
+      await selectCity(targetCitySlug);
+    }
     setEmail(demoEmail);
     setPassword(demoPass);
+  };
+
+  const handleVisitorMode = async () => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync();
+    }
+    if (isLoggedIn) {
+      await logout();
+    }
+    router.back();
   };
 
   return (
@@ -158,32 +171,90 @@ export default function LoginModalScreen() {
           <View style={styles.demoSection}>
             <Text style={styles.demoSectionTitle}>COMPTES DE DÉMONSTRATION</Text>
             <Text style={styles.demoSectionHint}>
-              Appuyez pour préremplir instantanément un profil de test :
+              Touchez un profil pour préremplir (et basculer de journal si Admin) :
             </Text>
 
+            {/* 1. Client Complet */}
             <Pressable
-              onPress={() => setDemoAccount('visiteur.complet@exemple.fr', 'user123')}
-              style={styles.demoCard}
+              onPress={() => setDemoAccount('client.complet@exemple.fr', 'Password123!')}
+              style={[
+                styles.demoCard,
+                email === 'client.complet@exemple.fr' && styles.demoCardSelected,
+              ]}
             >
               <View style={[styles.demoIconBox, { backgroundColor: 'rgba(22, 163, 74, 0.15)' }]}>
                 <UserCheck size={18} color={COLORS.success} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.demoRole}>Citoyen Engagé</Text>
-                <Text style={styles.demoEmail}>visiteur.complet@exemple.fr</Text>
+                <Text style={styles.demoEmail}>Client complet • Tél. vérifié (publication &amp; favoris)</Text>
               </View>
             </Pressable>
 
+            {/* 2. Client Non Complet */}
             <Pressable
-              onPress={() => setDemoAccount('superadmin@journal.fr', 'superadmin123')}
-              style={styles.demoCard}
+              onPress={() => setDemoAccount('client.minimal@exemple.fr', 'Password123!')}
+              style={[
+                styles.demoCard,
+                email === 'client.minimal@exemple.fr' && styles.demoCardSelected,
+              ]}
             >
-              <View style={[styles.demoIconBox, { backgroundColor: 'rgba(212, 175, 55, 0.15)' }]}>
-                <Shield size={18} color={COLORS.or} />
+              <View style={[styles.demoIconBox, { backgroundColor: 'rgba(142, 134, 113, 0.18)' }]}>
+                <UserX size={18} color={COLORS.champagne} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.demoRole}>Gérant de Rédaction (Super Admin)</Text>
-                <Text style={styles.demoEmail}>superadmin@journal.fr</Text>
+                <Text style={styles.demoRole}>Client Non Complet</Text>
+                <Text style={styles.demoEmail}>Profil vide • Tél. non vérifié (lecture seule)</Text>
+              </View>
+            </Pressable>
+
+            {/* 3. Admin Journal 1 (Châlons) */}
+            <Pressable
+              onPress={() => setDemoAccount('admin.chalons@journal.fr', 'Password123!', 'collectif-chalonnais')}
+              style={[
+                styles.demoCard,
+                email === 'admin.chalons@journal.fr' && styles.demoCardSelected,
+              ]}
+            >
+              <View style={[styles.demoIconBox, { backgroundColor: 'rgba(212, 175, 55, 0.18)' }]}>
+                <Shield size={18} color={COLORS.orAccessible} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.demoRole}>Admin — Collectif Chalonnais</Text>
+                <Text style={styles.demoEmail}>admin.chalons@journal.fr • Châlons (51000)</Text>
+              </View>
+            </Pressable>
+
+            {/* 4. Admin Journal 2 (Épernay) */}
+            <Pressable
+              onPress={() => setDemoAccount('admin.epernay@journal.fr', 'Password123!', 'mairie-epernay')}
+              style={[
+                styles.demoCard,
+                email === 'admin.epernay@journal.fr' && styles.demoCardSelected,
+              ]}
+            >
+              <View style={[styles.demoIconBox, { backgroundColor: 'rgba(11, 28, 16, 0.12)' }]}>
+                <Shield size={18} color={COLORS.vert} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.demoRole}>Admin — Épernay Actu</Text>
+                <Text style={styles.demoEmail}>admin.epernay@journal.fr • Épernay (51200)</Text>
+              </View>
+            </Pressable>
+
+            {/* 5. Mode Visiteur */}
+            <Pressable
+              onPress={handleVisitorMode}
+              style={styles.visitorCard}
+              accessibilityRole="button"
+              accessibilityLabel="Continuer en mode visiteur sans compte"
+            >
+              <View style={[styles.demoIconBox, { backgroundColor: 'rgba(37, 99, 235, 0.12)' }]}>
+                <Eye size={18} color={COLORS.bleu} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.demoRole}>Continuer en Visiteur</Text>
+                <Text style={styles.demoEmail}>Sans compte • Navigation publique uniquement</Text>
               </View>
             </Pressable>
           </View>
@@ -348,6 +419,24 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: 'rgba(142, 134, 113, 0.2)',
+  },
+  demoCardSelected: {
+    borderColor: COLORS.or,
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(212, 175, 55, 0.08)',
+  },
+  visitorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'transparent',
+    padding: 12,
+    borderRadius: 14,
+    marginTop: 4,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(37, 99, 235, 0.35)',
   },
   demoIconBox: {
     width: 36,
