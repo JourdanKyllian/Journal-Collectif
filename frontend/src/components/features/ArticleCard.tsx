@@ -1,21 +1,9 @@
+"use client";
+
 import Link from "next/link";
-import { LucideIcon, CalendarDays, BookOpen } from "lucide-react";
+import { LucideIcon, CalendarDays, BookOpen, Bookmark } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 
-/**
- * Interface représentant les propriétés du composant ArticleCard.
- * 
- * @interface ArticleCardProps
- * @property {string} title - Le titre de l'article.
- * @property {string} excerpt - Le résumé ou extrait de l'article.
- * @property {string} categorie - La catégorie à laquelle appartient l'article.
- * @property {string} date - La date formatée de publication.
- * @property {string} readTime - Le temps de lecture estimé.
- * @property {LucideIcon} icon - L'icône Lucide représentant la catégorie.
- * @property {string} gradientClass - Les classes Tailwind CSS pour le dégradé de la carte.
- * @property {string} [href] - Le lien de redirection vers l'article complet.
- * @property {string | null} [imageUrl] - URL ou chemin de l'image de couverture.
- */
 interface ArticleCardProps {
   title: string;
   excerpt: string;
@@ -26,52 +14,90 @@ interface ArticleCardProps {
   gradientClass: string;
   href?: string;
   imageUrl?: string | null;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
-/**
- * Composant de carte d'article affichant un aperçu visuel (image ou dégradé), textuel et métadonnées d'un article.
- * 
- * @param {ArticleCardProps} props - Les propriétés du composant.
- * @returns {JSX.Element} La carte d'article rendue.
- */
-export default function ArticleCard({ 
-  title, excerpt, categorie, date, readTime, icon: Icon, gradientClass, href = "#", imageUrl 
+export default function ArticleCard({
+  title,
+  excerpt,
+  categorie,
+  date,
+  readTime,
+  icon: Icon,
+  gradientClass,
+  href = "#",
+  imageUrl,
+  isFavorite = false,
+  onToggleFavorite,
 }: ArticleCardProps) {
   const resolvedImage = resolveImageUrl(imageUrl);
 
   return (
-    <Link 
-      href={href} 
-      className="group block bg-blanc border border-champagne/30 rounded-2xl overflow-hidden transition-all hover:-translate-y-1 hover:shadow-xl hover:border-champagne cursor-pointer"
-    >
-      <div className={`h-48 relative overflow-hidden flex items-center justify-center ${!resolvedImage ? gradientClass : 'bg-noir/5'}`}>
-        {resolvedImage ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={resolvedImage}
-            alt={title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
+    <div className="group relative bg-blanc dark:bg-[#161B22] border border-champagne/25 dark:border-white/10 rounded-2xl overflow-hidden transition-all hover:-translate-y-1 hover:shadow-xl hover:border-or/50 flex flex-col">
+      {onToggleFavorite && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggleFavorite();
+          }}
+          aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+          className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-vert/75 backdrop-blur-sm border border-white/25 flex items-center justify-center text-blanc hover:scale-105 transition-transform cursor-pointer"
+        >
+          <Bookmark
+            size={16}
+            className={isFavorite ? "text-or fill-or" : "text-blanc"}
           />
-        ) : (
-          <Icon size={48} className="text-blanc opacity-90 group-hover:scale-110 transition-transform duration-300" />
-        )}
-        <span className="absolute bottom-3 left-3 bg-or text-noir font-poppins font-black text-xs px-3 py-1 rounded-full shadow-md z-10">
-          {categorie}
-        </span>
-      </div>
-      <div className="p-5">
-        <h3 className="font-montserrat font-bold text-base text-noir mb-2 leading-snug line-clamp-2 group-hover:text-vert transition-colors">
-          {title}
-        </h3>
-        <p className="font-montserrat text-sm text-champagne leading-relaxed mb-4 line-clamp-2">
-          {excerpt}
-        </p>
-        <div className="flex justify-between items-center text-xs text-champagne font-montserrat">
-          <span className="flex items-center gap-1.5"><CalendarDays size={14} /> {date}</span>
-          <span className="flex items-center gap-1.5"><BookOpen size={14} /> {readTime}</span>
+        </button>
+      )}
+
+      <Link href={href} className="flex flex-col flex-1 cursor-pointer">
+        <div
+          className={`h-48 relative overflow-hidden flex items-center justify-center ${
+            !resolvedImage ? gradientClass : "bg-vert/10"
+          }`}
+        >
+          {resolvedImage ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={resolvedImage}
+              alt={title}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              loading="lazy"
+            />
+          ) : (
+            <Icon
+              size={48}
+              className="text-blanc opacity-90 group-hover:scale-110 transition-transform duration-300"
+            />
+          )}
+          <span className="absolute bottom-3 left-3 bg-or text-noir font-poppins font-bold text-[11px] px-3 py-1 rounded-full shadow-md z-10">
+            {categorie}
+          </span>
         </div>
-      </div>
-    </Link>
+
+        <div className="p-5 flex-1 flex flex-col justify-between">
+          <div>
+            <h3 className="font-poppins font-bold text-base sm:text-lg text-noir dark:text-[#F0F6FC] leading-snug mb-2 line-clamp-2 group-hover:text-vert dark:group-hover:text-[#E5C048] transition-colors">
+              {title}
+            </h3>
+            <p className="text-sm text-noir/75 dark:text-[#8B949E] line-clamp-2 leading-relaxed mb-4">
+              {excerpt}
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-noir/65 dark:text-[#8B949E] pt-3 border-t border-champagne/20 dark:border-white/10">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays size={13} /> {date}
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <BookOpen size={13} /> {readTime}
+            </span>
+          </div>
+        </div>
+      </Link>
+    </div>
   );
 }

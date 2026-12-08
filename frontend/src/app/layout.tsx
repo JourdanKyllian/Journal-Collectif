@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Montserrat, Poppins, Raleway } from "next/font/google";
 import "./globals.css";
+import { Providers } from "@/components/Providers";
 
 const montserrat = Montserrat({ subsets: ["latin"], variable: "--font-montserrat", weight: ["400", "600", "700", "900"] });
 const poppins = Poppins({ subsets: ["latin"], weight: ["700", "900"], variable: "--font-poppins" });
@@ -10,8 +11,8 @@ const raleway = Raleway({ subsets: ["latin"], weight: ["400", "600", "700"], var
  * Métadonnées globales de l'application Next.js.
  */
 export const metadata: Metadata = {
-  title: "Collectif Chalonnais 06",
-  description: "Journal Municipal",
+  title: "Journal Collectif | Média Local & Participation Citoyenne",
+  description: "Actualités locales, alertes mairie, outils citoyens et édition multi-communes.",
 };
 
 /**
@@ -33,10 +34,9 @@ interface RootLayoutProps {
  */
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="fr" className="scroll-smooth">
-      <body className={`${montserrat.variable} ${poppins.variable} ${raleway.variable} font-montserrat antialiased bg-blanc text-noir min-h-screen`}>
-        {/* On ne met plus rien ici, chaque groupe aura son propre layout */}
-        {children}
+    <html lang="fr" className="scroll-smooth" suppressHydrationWarning>
+      <body className={`${montserrat.variable} ${poppins.variable} ${raleway.variable} font-montserrat antialiased bg-blanc text-noir dark:bg-[#0D1117] dark:text-[#F0F6FC] min-h-screen`}>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

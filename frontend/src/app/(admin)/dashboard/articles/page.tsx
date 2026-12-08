@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { 
   PenSquare, Trash2, Eye, CheckCircle2, 
-  XCircle, Plus, Clock, FileText, FileEdit, FolderTree, UserX, ArchiveRestore
+  XCircle, Plus, Clock, FileText, FileEdit, FolderTree, UserX, ArchiveRestore, Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,7 @@ import { fetchApi, resolveImageUrl } from "@/lib/api";
 import { PaginatedResponse } from "@/lib/types";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { formatDateToFrench, getCategoryUI } from "@/lib/formatters";
+import { AiAssistantService } from "@/lib/ai-assistant";
 
 interface ArticleCredit {
   role: string;
@@ -569,6 +570,35 @@ export default function ArticlesDashboard() {
                   value={articleData.contenu} 
                   onChange={(html) => setArticleData({...articleData, contenu: html})} 
                 />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const plain = articleData.contenu.replace(/<[^>]*>?/gm, " ").replace(/\s+/g, " ").trim();
+                    const res = await AiAssistantService.refineCitizenArticle({
+                      title: articleData.titre,
+                      content: plain,
+                    });
+                    if (res.correctionsCount > 0) {
+                      setArticleData({
+                        ...articleData,
+                        titre: res.improvedTitle || articleData.titre,
+                        contenu: `<p>${res.improvedText}</p>`,
+                      });
+                      setArticleFeedback({
+                        type: "success",
+                        message: `Assistant IA (0 €) : ${res.highlights.join(" • ")}`,
+                      });
+                    } else {
+                      setArticleFeedback({
+                        type: "success",
+                        message: "Assistant IA : le texte est déjà clair et bien ponctué.",
+                      });
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-or/15 border border-or/40 text-xs font-bold text-or-accessible hover:bg-or/25 transition-colors cursor-pointer"
+                >
+                  <Sparkles size={14} /> ✨ Améliorer la clarté (Assistant local 0 €)
+                </button>
               </div>
 
               <div className="flex gap-3 pt-4 border-t border-champagne/20">

@@ -2,6 +2,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import AlertBanner from "@/components/layout/AlertBanner";
 import CookieConsentBanner from "@/components/layout/CookieConsentBanner";
+import NetworkAndLocationBanner from "@/components/layout/NetworkAndLocationBanner";
 
 /**
  * Interface représentant les propriétés du layout visiteur.
@@ -26,6 +27,7 @@ export default function VisitorLayout({ children }: VisitorLayoutProps) {
       <Navbar />
       <main className="pt-17.5 flex-1 flex flex-col">
         <AlertBanner />
+        <NetworkAndLocationBanner />
         {children}
       </main>
       <Footer />

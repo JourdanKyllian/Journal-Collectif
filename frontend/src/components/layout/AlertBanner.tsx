@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, Info, X, ChevronLeft, ChevronRight, PartyPopper } from "lucide-react";
 import { fetchApi } from "@/lib/api";
+import { useJournal } from "@/context/JournalContext";
 
 // ── Types ────────────────────────────────────────────────────
 interface AlertItem {
@@ -23,36 +24,39 @@ interface AlertItem {
  */
 export default function AlertBanner() {
   const pathname = usePathname();
+  const { currentJournal } = useJournal();
   const [alerts, setAlerts]           = useState<AlertItem[]>([]);
   const [currentIdx, setCurrentIdx]   = useState(0);
   const [visible, setVisible]         = useState(true);
   const [dismissed, setDismissed]     = useState(false);
 
-  // ── Récupération dynamique des alertes depuis l'API ────────
+  // ── Récupération dynamique des alertes depuis l'API selon le journal actif ────────
   useEffect(() => {
+    let active = true;
     const loadAlerts = async () => {
       try {
         const data = await fetchApi<AlertItem[]>('/v1/alerts');
-        
-        // Filtrage côté client pour n'afficher que les alertes actives à la date du jour
+        if (!active) return;
+
         const today = new Date().toISOString().split('T')[0];
-        
         const activeAlerts = data.filter(alert => {
-          // Si une date de début est définie et qu'elle est dans le futur, on masque
           if (alert.startDate && alert.startDate > today) return false;
-          // Si une date de fin est définie et qu'elle est dans le passé, on masque
           if (alert.endDate && alert.endDate < today) return false;
           return true;
         });
 
         setAlerts(activeAlerts);
-      } catch (error) {
-        console.error("Erreur lors de la récupération des alertes pour la bannière:", error);
+        setCurrentIdx(0);
+      } catch {
+        if (active) setAlerts([]);
       }
     };
 
     loadAlerts();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [currentJournal.slug]);
 
   // ── Rotation automatique toutes les 5s ─────────────────────
   useEffect(() => {

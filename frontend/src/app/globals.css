@@ -11,12 +11,14 @@
   --font-poppins: var(--font-poppins), sans-serif;
   --font-raleway: var(--font-raleway), sans-serif;
 
-  /* Tes couleurs personnalisées du prototype HTML */
-  --color-noir: #1C1C1E;
-  --color-or: #EDC620;
-  --color-champagne: #BFAE94;
-  --color-vert: #2C3222;
+  /* Charte graphique unifiée Mobile & Web */
+  --color-noir: #1A1A1A;
+  --color-or: #D4AF37;
+  --color-or-accessible: #8A6D14;
+  --color-champagne: #8E8671;
+  --color-vert: #0B1C10;
   --color-blanc: #FEF9F1;
+  --color-surface: #F5EFE6;
 
   /* Variables shadcn/ui */
   --color-background: hsl(var(--background));
@@ -77,6 +79,26 @@
     --chart-5: 27 87% 67%;
     --radius: 0.5rem;
   }
+
+  .dark {
+    --background: 215 28% 7%;
+    --foreground: 210 40% 96%;
+    --card: 215 21% 11%;
+    --card-foreground: 210 40% 96%;
+    --popover: 215 21% 11%;
+    --popover-foreground: 210 40% 96%;
+    --primary: 45 75% 59%;
+    --primary-foreground: 140 44% 8%;
+    --secondary: 215 19% 16%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 215 19% 16%;
+    --muted-foreground: 215 14% 58%;
+    --accent: 215 19% 16%;
+    --accent-foreground: 210 40% 96%;
+    --border: 215 19% 22%;
+    --input: 215 19% 22%;
+    --ring: 45 75% 59%;
+  }
 }
 
 @layer base {
@@ -84,7 +106,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-blanc text-noir font-montserrat antialiased;
+    @apply bg-blanc text-noir dark:bg-[#0D1117] dark:text-[#F0F6FC] font-montserrat antialiased transition-colors duration-200;
   }
 }
 
