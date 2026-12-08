@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Platform, ActivityIndicator } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AlertTriangle, RefreshCw } from 'lucide-react-native';
 import { COLORS, FONTS } from '@/theme/tokens';
@@ -9,6 +9,8 @@ interface ErrorStateProps {
   message?: string;
   onRetry: () => void;
   isRetrying?: boolean;
+  retryFailed?: boolean;
+  titleColor?: string;
 }
 
 export default function ErrorState({
@@ -16,6 +18,8 @@ export default function ErrorState({
   message = 'Une erreur est survenue lors de la synchronisation. Vérifiez votre connexion internet.',
   onRetry,
   isRetrying = false,
+  retryFailed = false,
+  titleColor,
 }: ErrorStateProps) {
   const handlePress = () => {
     if (Platform.OS !== 'web') {
@@ -29,17 +33,29 @@ export default function ErrorState({
       <View style={styles.iconCircle}>
         <AlertTriangle size={32} color="#DC2626" />
       </View>
-      <Text style={styles.title}>{title}</Text>
+      <Text style={[styles.title, titleColor ? { color: titleColor } : undefined]}>{title}</Text>
       <Text style={styles.message}>{message}</Text>
       <Pressable
         onPress={handlePress}
         disabled={isRetrying}
-        style={[styles.retryBtn, isRetrying && { opacity: 0.6 }]}
+        style={[
+          styles.retryBtn,
+          retryFailed && !isRetrying && styles.retryBtnError,
+          isRetrying && { opacity: 0.75 },
+        ]}
         hitSlop={8}
       >
-        <RefreshCw size={15} color={COLORS.blanc} />
+        {isRetrying ? (
+          <ActivityIndicator size="small" color={COLORS.blanc} />
+        ) : (
+          <RefreshCw size={15} color={COLORS.blanc} />
+        )}
         <Text style={styles.retryText}>
-          {isRetrying ? 'Chargement...' : 'Réessayer'}
+          {isRetrying
+            ? 'Tentative...'
+            : retryFailed
+            ? 'Échec — Réessayer'
+            : 'Réessayer'}
         </Text>
       </Pressable>
     </View>
@@ -87,6 +103,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 18,
     borderRadius: 12,
+  },
+  retryBtnError: {
+    backgroundColor: '#DC2626',
   },
   retryText: {
     fontSize: 13,

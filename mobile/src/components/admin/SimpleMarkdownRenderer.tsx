@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { COLORS, FONTS } from '@/theme/tokens';
+import { useTheme } from '@/context/ThemeContext';
 
 interface SimpleMarkdownRendererProps {
   content: string;
@@ -12,9 +13,11 @@ interface SimpleMarkdownRendererProps {
  * les citations (>) et les listes à puces sans aucun impact sur le poids de l'application.
  */
 export default function SimpleMarkdownRenderer({ content }: SimpleMarkdownRendererProps) {
+  const { theme, isDark } = useTheme();
+
   if (!content || !content.trim()) {
     return (
-      <Text style={styles.emptyText}>
+      <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
         Commencez à saisir du texte pour voir l’aperçu du rendu lecteur...
       </Text>
     );
@@ -27,6 +30,9 @@ export default function SimpleMarkdownRenderer({ content }: SimpleMarkdownRender
     .replace(/<br\s*\/?>/gi, '\n');
 
   const blocks = cleanContent.split('\n');
+  const bodyColor = isDark ? theme.text : '#242C26';
+  const boldColor = theme.text;
+  const italicColor = isDark ? theme.textSecondary : '#344138';
 
   return (
     <View style={styles.container}>
@@ -40,7 +46,7 @@ export default function SimpleMarkdownRenderer({ content }: SimpleMarkdownRender
         if (trimmed.startsWith('## ') || trimmed.startsWith('### ')) {
           const headingText = trimmed.replace(/^#{2,3}\s+/, '');
           return (
-            <Text key={blockIndex} style={styles.heading}>
+            <Text key={blockIndex} style={[styles.heading, { color: isDark ? theme.or : COLORS.vert }]}>
               {headingText}
             </Text>
           );
@@ -50,9 +56,11 @@ export default function SimpleMarkdownRenderer({ content }: SimpleMarkdownRender
         if (trimmed.startsWith('> ')) {
           const quoteText = trimmed.replace(/^>\s+/, '');
           return (
-            <View key={blockIndex} style={styles.quoteBox}>
+            <View key={blockIndex} style={[styles.quoteBox, { backgroundColor: theme.surface }]}>
               <View style={styles.quoteBar} />
-              <Text style={styles.quoteText}>{renderInlineFormatting(quoteText)}</Text>
+              <Text style={[styles.quoteText, { color: theme.text }]}>
+                {renderInlineFormatting(quoteText, boldColor, italicColor)}
+              </Text>
             </View>
           );
         }
@@ -63,15 +71,17 @@ export default function SimpleMarkdownRenderer({ content }: SimpleMarkdownRender
           return (
             <View key={blockIndex} style={styles.bulletRow}>
               <View style={styles.bulletDot} />
-              <Text style={styles.bulletText}>{renderInlineFormatting(bulletText)}</Text>
+              <Text style={[styles.bulletText, { color: bodyColor }]}>
+                {renderInlineFormatting(bulletText, boldColor, italicColor)}
+              </Text>
             </View>
           );
         }
 
         // 4. Paragraphe standard avec formatage inline (Gras, Italique)
         return (
-          <Text key={blockIndex} style={styles.paragraph}>
-            {renderInlineFormatting(line)}
+          <Text key={blockIndex} style={[styles.paragraph, { color: bodyColor }]}>
+            {renderInlineFormatting(line, boldColor, italicColor)}
           </Text>
         );
       })}
@@ -82,7 +92,11 @@ export default function SimpleMarkdownRenderer({ content }: SimpleMarkdownRender
 /**
  * Découpe une ligne en segments formatés (gras, italique, etc.)
  */
-function renderInlineFormatting(rawText: string): React.ReactNode {
+function renderInlineFormatting(
+  rawText: string,
+  boldColor: string,
+  italicColor: string,
+): React.ReactNode {
   // Remplacement uniforme des balises HTML en syntaxe markdown
   const text = rawText
     .replace(/<strong>(.*?)<\/strong>/gi, '**$1**')
@@ -96,14 +110,14 @@ function renderInlineFormatting(rawText: string): React.ReactNode {
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
-        <Text key={i} style={styles.bold}>
+        <Text key={i} style={[styles.bold, { color: boldColor }]}>
           {part.slice(2, -2)}
         </Text>
       );
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
       return (
-        <Text key={i} style={styles.italic}>
+        <Text key={i} style={[styles.italic, { color: italicColor }]}>
           {part.slice(1, -1)}
         </Text>
       );

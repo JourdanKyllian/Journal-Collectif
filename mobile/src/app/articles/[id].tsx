@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,11 @@ import {
   Pressable,
   Share,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
 import {
   ArrowLeft,
   Share2,
@@ -23,6 +25,7 @@ import {
 import { COLORS, FONTS } from '@/theme/tokens';
 import { apiClient, resolveImageUrl } from '@/lib/api';
 import { MOCK_ARTICLES } from '@/lib/mock-data';
+import { useTheme } from '@/context/ThemeContext';
 import SimpleMarkdownRenderer from '@/components/admin/SimpleMarkdownRenderer';
 import ErrorState from '@/components/common/ErrorState';
 
@@ -49,6 +52,7 @@ interface ArticleDetail {
 }
 
 export default function ArticleDetailScreen() {
+  const { theme } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const articleId = id ? Number(id) : NaN;
 
@@ -59,19 +63,85 @@ export default function ArticleDetailScreen() {
   });
   const [isLoading, setIsLoading] = useState<boolean>(!article && !isNaN(articleId));
   const [hasError, setHasError] = useState<boolean>(isNaN(articleId));
+  const [isRetrying, setIsRetrying] = useState<boolean>(false);
+  const [retryFailed, setRetryFailed] = useState<boolean>(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef<boolean>(true);
 
   useEffect(() => {
-    if (isNaN(articleId)) {
-      return;
-    }
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+      }
+    };
+  }, []);
 
-    let isMounted = true;
+  const handleRetry = useCallback(async () => {
+    if (isNaN(articleId)) return;
+
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+    }
+    setRetryFailed(false);
+    setIsRetrying(true);
+
+    try {
+      const fetched = await apiClient<ArticleDetail>(`/article/${articleId}`);
+      if (!isMountedRef.current) return;
+
+      const wordCount = fetched.contenu ? fetched.contenu.replace(/<[^>]*>/g, '').split(/\s+/).length : 50;
+      const minutes = Math.max(1, Math.ceil(wordCount / 180));
+
+      setArticle({
+        ...fetched,
+        readTime: `${minutes} min`,
+        categorie: {
+          id: fetched.categorie?.id ?? 1,
+          libelle: fetched.categorie?.libelle ?? 'Vie Locale',
+          icon: fetched.categorie?.icon ?? '🗞️',
+        },
+        credits:
+          fetched.credits && fetched.credits.length > 0
+            ? fetched.credits
+            : [{ role: 'Auteur', name: 'Équipe Rédaction', anonymous: false }],
+      });
+      setHasError(false);
+      setRetryFailed(false);
+    } catch {
+      if (!isMountedRef.current) return;
+      const fallback = MOCK_ARTICLES.find((a) => a.id === articleId);
+      if (fallback) {
+        setArticle(fallback);
+        setHasError(false);
+      } else {
+        setHasError(true);
+        if (Platform.OS !== 'web') {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        }
+        setRetryFailed(true);
+        retryTimerRef.current = setTimeout(() => {
+          if (isMountedRef.current) {
+            setRetryFailed(false);
+          }
+        }, 2500);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsRetrying(false);
+      }
+    }
+  }, [articleId]);
+
+  useEffect(() => {
+    if (isNaN(articleId)) return;
+    let active = true;
     (async () => {
       try {
         const fetched = await apiClient<ArticleDetail>(`/article/${articleId}`);
-        if (!isMounted) return;
+        if (!active) return;
 
-        // Calcul dynamique du temps de lecture
         const wordCount = fetched.contenu ? fetched.contenu.replace(/<[^>]*>/g, '').split(/\s+/).length : 50;
         const minutes = Math.max(1, Math.ceil(wordCount / 180));
 
@@ -90,23 +160,22 @@ export default function ArticleDetailScreen() {
         });
         setHasError(false);
       } catch {
-        if (!isMounted) return;
-        // Fallback sur le mock correspondant si présent, sinon erreur
+        if (!active) return;
         const fallback = MOCK_ARTICLES.find((a) => a.id === articleId);
         if (fallback) {
           setArticle(fallback);
+          setHasError(false);
         } else {
           setHasError(true);
         }
       } finally {
-        if (isMounted) {
+        if (active) {
           setIsLoading(false);
         }
       }
     })();
-
     return () => {
-      isMounted = false;
+      active = false;
     };
   }, [articleId]);
 
@@ -120,26 +189,23 @@ export default function ArticleDetailScreen() {
 
   if (isLoading) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={COLORS.or} />
-        <Text style={styles.loadingText}>Chargement de l&apos;article...</Text>
+      <View style={[styles.container, styles.center, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.or} />
+        <Text style={[styles.loadingText, { color: theme.textSecondary }]}>Chargement de l&apos;article...</Text>
       </View>
     );
   }
 
   if (hasError || !article) {
     return (
-      <View style={[styles.container, styles.center, { padding: 24 }]}>
+      <View style={[styles.container, styles.center, { padding: 24, backgroundColor: theme.background }]}>
         <ErrorState
           title="Article introuvable"
           message="Cet article n'existe pas, a été supprimé ou vous ne disposez pas des droits pour le consulter."
-          onRetry={() => {
-            if (!isNaN(articleId)) {
-              setIsLoading(true);
-              setHasError(false);
-              router.replace(`/articles/${articleId}`);
-            }
-          }}
+          onRetry={handleRetry}
+          isRetrying={isRetrying}
+          retryFailed={retryFailed}
+          titleColor={theme.text}
         />
         <Pressable onPress={() => router.back()} style={styles.errorButton}>
           <Text style={styles.errorButtonText}>Retourner au journal</Text>
@@ -157,7 +223,7 @@ export default function ArticleDetailScreen() {
     : 'Date inconnue';
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView bounces={false} contentContainerStyle={styles.scrollContent}>
         {/* HERO IMAGE & NAVIGATION */}
         <View style={styles.heroWrapper}>
@@ -218,32 +284,32 @@ export default function ArticleDetailScreen() {
 
           {/* LIEN SOURCE EVENTUEL */}
           {article.source_link && (
-            <View style={styles.sourceBox}>
-              <ExternalLink size={14} color={COLORS.vert} />
-              <Text style={styles.sourceText} numberOfLines={1}>
+            <View style={[styles.sourceBox, { backgroundColor: theme.surface }]}>
+              <ExternalLink size={14} color={theme.or} />
+              <Text style={[styles.sourceText, { color: theme.text }]} numberOfLines={1}>
                 Source : {article.source_link}
               </Text>
             </View>
           )}
 
           {/* CRÉDITS ÉDITORIAUX & CONFORMITÉ RGPD */}
-          <View style={styles.creditsBox}>
+          <View style={[styles.creditsBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <View style={styles.creditsHeader}>
-              <PenTool size={18} color={COLORS.or} />
-              <Text style={styles.creditsTitle}>Traçabilité & Équipe Éditoriale</Text>
+              <PenTool size={18} color={theme.or} />
+              <Text style={[styles.creditsTitle, { color: theme.text }]}>Traçabilité &amp; Équipe Éditoriale</Text>
             </View>
-            <Text style={styles.creditsSub}>
+            <Text style={[styles.creditsSub, { color: theme.textSecondary }]}>
               Cet article a été vérifié et modéré par la rédaction locale.
             </Text>
 
             {article.credits.map((credit, idx) => (
-              <View key={idx} style={styles.creditRow}>
-                <Text style={styles.creditRole}>{credit.role}</Text>
+              <View key={idx} style={[styles.creditRow, { borderTopColor: theme.border }]}>
+                <Text style={[styles.creditRole, { color: theme.textSecondary }]}>{credit.role}</Text>
                 <View style={styles.creditNameRow}>
                   {credit.anonymous && (
-                    <ShieldCheck size={14} color={COLORS.vert} />
+                    <ShieldCheck size={14} color={theme.or} />
                   )}
-                  <Text style={styles.creditName}>{credit.name}</Text>
+                  <Text style={[styles.creditName, { color: theme.text }]}>{credit.name}</Text>
                 </View>
               </View>
             ))}
