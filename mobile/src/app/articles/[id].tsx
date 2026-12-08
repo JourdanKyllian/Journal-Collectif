@@ -24,6 +24,7 @@ import { COLORS, FONTS } from '@/theme/tokens';
 import { apiClient, resolveImageUrl } from '@/lib/api';
 import { MOCK_ARTICLES } from '@/lib/mock-data';
 import SimpleMarkdownRenderer from '@/components/admin/SimpleMarkdownRenderer';
+import ErrorState from '@/components/common/ErrorState';
 
 interface ArticleDetail {
   id: number;
@@ -129,10 +130,17 @@ export default function ArticleDetailScreen() {
   if (hasError || !article) {
     return (
       <View style={[styles.container, styles.center, { padding: 24 }]}>
-        <Text style={styles.errorTitle}>Article introuvable</Text>
-        <Text style={styles.errorSub}>
-          Cet article n&apos;est plus disponible ou vous ne disposez pas des droits pour le consulter.
-        </Text>
+        <ErrorState
+          title="Article introuvable"
+          message="Cet article n'existe pas, a été supprimé ou vous ne disposez pas des droits pour le consulter."
+          onRetry={() => {
+            if (!isNaN(articleId)) {
+              setIsLoading(true);
+              setHasError(false);
+              router.replace(`/articles/${articleId}`);
+            }
+          }}
+        />
         <Pressable onPress={() => router.back()} style={styles.errorButton}>
           <Text style={styles.errorButtonText}>Retourner au journal</Text>
         </Pressable>
