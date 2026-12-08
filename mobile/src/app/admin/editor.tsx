@@ -30,6 +30,7 @@ import {
   Heading2,
   Quote,
   List,
+  Sparkles,
 } from 'lucide-react-native';
 
 import { COLORS, FONTS } from '@/theme/tokens';
@@ -37,6 +38,7 @@ import { MOCK_CATEGORIES } from '@/lib/mock-data';
 import { uploadImageMobile, isLocalDeviceUri, resolveImageUrl } from '@/lib/api';
 import { EditorialService } from '@/lib/services/editorial.service';
 import { FeedService } from '@/lib/services/feed.service';
+import { AiAssistantService } from '@/lib/services/ai-assistant.service';
 import SimpleMarkdownRenderer from '@/components/admin/SimpleMarkdownRenderer';
 
 export default function MobileArticleEditorScreen() {
@@ -58,6 +60,69 @@ export default function MobileArticleEditorScreen() {
 
   const [activeMode, setActiveMode] = useState<'edit' | 'preview'>('edit');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isAiRefining, setIsAiRefining] = useState<boolean>(false);
+
+  const handleAiRefine = async () => {
+    if (!contenu.trim() && !titre.trim()) {
+      Toast.show({
+        type: 'info',
+        text1: 'Texte requis',
+        text2: 'Rédigez un début de titre ou d’article avant de lancer l’assistant.',
+      });
+      return;
+    }
+
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+
+    setIsAiRefining(true);
+    try {
+      const result = await AiAssistantService.refineCitizenArticle({
+        title: titre,
+        content: contenu,
+      });
+
+      if (result.correctionsCount === 0) {
+        Toast.show({
+          type: 'success',
+          text1: 'Texte déjà clair ✨',
+          text2: 'Aucune correction syntaxique ou typographique nécessaire.',
+        });
+        return;
+      }
+
+      const summary =
+        result.highlights.length > 0
+          ? result.highlights.map((h) => `• ${h}`).join('\n')
+          : 'Améliorations typographiques et de clarté.';
+
+      Alert.alert(
+        `Assistant Rédactionnel (${result.correctionsCount})`,
+        `${summary}\n\nAperçu :\n"${result.improvedText.slice(0, 160)}${result.improvedText.length > 160 ? '...' : ''}"`,
+        [
+          { text: 'Conserver mon texte', style: 'cancel' },
+          {
+            text: 'Appliquer',
+            onPress: () => {
+              if (result.improvedTitle) setTitre(result.improvedTitle);
+              if (result.improvedText) setContenu(result.improvedText);
+              if (Platform.OS !== 'web') {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }
+              Toast.show({
+                type: 'success',
+                text1: 'Texte affiné ✨',
+                text2: 'Les suggestions ont été appliquées à votre brouillon.',
+              });
+            },
+          },
+        ],
+      );
+    } finally {
+      setIsAiRefining(false);
+    }
+  };
 
   React.useEffect(() => {
     let isMounted = true;
@@ -415,6 +480,28 @@ export default function MobileArticleEditorScreen() {
               textAlignVertical="top"
               style={styles.contentInput}
             />
+
+            {/* ASSISTANT IA LOCAL 0 € */}
+            <Pressable
+              onPress={handleAiRefine}
+              disabled={isAiRefining}
+              style={({ pressed }) => [
+                styles.aiBtn,
+                pressed && { opacity: 0.85 },
+                isAiRefining && { opacity: 0.7 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Améliorer la clarté et corriger la syntaxe avec l'assistant local"
+            >
+              {isAiRefining ? (
+                <ActivityIndicator size="small" color={COLORS.orAccessible} />
+              ) : (
+                <Sparkles size={16} color={COLORS.orAccessible} />
+              )}
+              <Text style={styles.aiBtnText}>
+                {isAiRefining ? 'Analyse en cours...' : '✨ Améliorer la clarté (Assistant local 0 €)'}
+              </Text>
+            </Pressable>
           </>
         ) : (
           /* --- MODE RENDU VISUEL LECTEUR (LIVE PREVIEW) --- */
@@ -688,6 +775,24 @@ const styles = StyleSheet.create({
     color: '#202923',
     lineHeight: 22,
     minHeight: 220,
+  },
+  aiBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: 'rgba(212, 175, 55, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.45)',
+  },
+  aiBtnText: {
+    fontFamily: FONTS.montserratSemiBold,
+    fontSize: 13,
+    color: COLORS.orAccessible,
   },
   previewContainer: {
     backgroundColor: COLORS.blanc,
