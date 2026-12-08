@@ -171,33 +171,29 @@ export default function ProfilePreferencesTab({
         <ChevronRight size={18} color={COLORS.champagne} />
       </Pressable>
 
-      {/* OUTIL DÉMO / DIAGNOSTIC (__DEV__ UNIQUEMENT) : TESTER L'ÉTAT D'ERREUR */}
-      {__DEV__ && (
-        <>
-          <View style={styles.divider} />
-          <Pressable
-            onPress={() => {
-              if (Platform.OS !== 'web') {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }
-              router.push('/articles/999999');
-            }}
-            style={styles.citySelectorRow}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel="Simuler un article introuvable pour tester l'état d'erreur"
-          >
-            <View style={[styles.switchIconBox, { backgroundColor: 'rgba(220, 38, 38, 0.1)' }]}>
-              <AlertTriangle size={18} color="#DC2626" />
-            </View>
-            <View style={styles.switchLabelBox}>
-              <Text style={styles.switchTitle}>Tester l&apos;état d&apos;erreur (Démo)</Text>
-              <Text style={styles.currentCityName}>Ouvrir un article inexistant (#999999)</Text>
-            </View>
-            <ChevronRight size={18} color={COLORS.champagne} />
-          </Pressable>
-        </>
-      )}
+      {/* OUTIL DÉMO / DIAGNOSTIC : TESTER L'ÉTAT D'ERREUR */}
+      <View style={styles.divider} />
+      <Pressable
+        onPress={() => {
+          if (Platform.OS !== 'web') {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          }
+          router.push('/articles/999999');
+        }}
+        style={styles.citySelectorRow}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel="Simuler un article introuvable pour tester l'état d'erreur"
+      >
+        <View style={[styles.switchIconBox, { backgroundColor: 'rgba(220, 38, 38, 0.1)' }]}>
+          <AlertTriangle size={18} color="#DC2626" />
+        </View>
+        <View style={styles.switchLabelBox}>
+          <Text style={styles.switchTitle}>Tester l&apos;état d&apos;erreur (Démo)</Text>
+          <Text style={styles.currentCityName}>Ouvrir un article inexistant (#999999)</Text>
+        </View>
+        <ChevronRight size={18} color={COLORS.champagne} />
+      </Pressable>
     </View>
   );
 }
