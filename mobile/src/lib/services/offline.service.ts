@@ -140,4 +140,25 @@ export const OfflineService = {
     }
     return null;
   },
+
+  /**
+   * Recherche un article précis dans le cache hors-ligne (mémoire ou disque)
+   */
+  async getCachedArticleById(
+    articleId: number,
+    citySlug?: string,
+  ): Promise<MobileArticle | null> {
+    if (citySlug) {
+      const cityList = await this.getCachedArticles(citySlug);
+      const match = cityList?.find((a) => a.id === articleId);
+      if (match) return match;
+    }
+
+    for (const cachedList of Object.values(memoryArticlesCache)) {
+      const match = cachedList.find((a) => a.id === articleId);
+      if (match) return match;
+    }
+
+    return null;
+  },
 };

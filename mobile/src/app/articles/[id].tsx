@@ -26,6 +26,8 @@ import { COLORS, FONTS } from '@/theme/tokens';
 import { apiClient, resolveImageUrl } from '@/lib/api';
 import { MOCK_ARTICLES } from '@/lib/mock-data';
 import { useTheme } from '@/context/ThemeContext';
+import { useCity } from '@/context/CityContext';
+import { OfflineService } from '@/lib/services/offline.service';
 import SimpleMarkdownRenderer from '@/components/admin/SimpleMarkdownRenderer';
 import ErrorState from '@/components/common/ErrorState';
 
@@ -53,6 +55,7 @@ interface ArticleDetail {
 
 export default function ArticleDetailScreen() {
   const { theme } = useTheme();
+  const { currentCity } = useCity();
   const { id } = useLocalSearchParams<{ id: string }>();
   const articleId = id ? Number(id) : NaN;
 
@@ -111,7 +114,8 @@ export default function ArticleDetailScreen() {
       setRetryFailed(false);
     } catch {
       if (!isMountedRef.current) return;
-      const fallback = MOCK_ARTICLES.find((a) => a.id === articleId);
+      const cachedArticle = await OfflineService.getCachedArticleById(articleId, currentCity.slug);
+      const fallback = cachedArticle || MOCK_ARTICLES.find((a) => a.id === articleId);
       if (fallback) {
         setArticle(fallback);
         setHasError(false);
@@ -132,7 +136,7 @@ export default function ArticleDetailScreen() {
         setIsRetrying(false);
       }
     }
-  }, [articleId]);
+  }, [articleId, currentCity.slug]);
 
   useEffect(() => {
     if (isNaN(articleId)) return;
@@ -161,7 +165,8 @@ export default function ArticleDetailScreen() {
         setHasError(false);
       } catch {
         if (!active) return;
-        const fallback = MOCK_ARTICLES.find((a) => a.id === articleId);
+        const cachedArticle = await OfflineService.getCachedArticleById(articleId, currentCity.slug);
+        const fallback = cachedArticle || MOCK_ARTICLES.find((a) => a.id === articleId);
         if (fallback) {
           setArticle(fallback);
           setHasError(false);
@@ -177,7 +182,7 @@ export default function ArticleDetailScreen() {
     return () => {
       active = false;
     };
-  }, [articleId]);
+  }, [articleId, currentCity.slug]);
 
   const handleNativeShare = async () => {
     if (!article) return;
